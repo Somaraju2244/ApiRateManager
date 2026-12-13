@@ -145,7 +145,36 @@ their payment limit.
 
 ## Part 5. What happens to one request, step by step
 
-Example: Chai Corner (free tier) sends its 6th payment within 10 seconds.
+### 5.1 The rule: the endpoint picks the algorithm, the tier picks the numbers
+
+| Looked up | Decides | Example |
+|---|---|---|
+| The **endpoint** being called | **Which algorithm** | payments → Sliding Window, status → Token Bucket, reports → Fixed Window |
+| The merchant's **tier** | **How many** requests | free 5 / 10 s, growth 20 / 10 s, enterprise 100 / 10 s |
+
+Why not let the tier pick the algorithm? An algorithm is chosen to fit an
+endpoint's **traffic shape and risk**, and that does not change with the price
+plan. A free merchant's payment hits the same bank limits as an enterprise
+merchant's, so both need Sliding Window. The enterprise merchant just gets a
+bigger number.
+
+```
+Request arrives
+   │
+   ├─ 1. Who is it?        API key  → "Chai Corner"
+   ├─ 2. What tier?        Chai Corner → free
+   ├─ 3. What endpoint?    POST /v1/payments
+   │
+   ├─ 4. Find the policy for (free, payments)
+   │        algorithm from the endpoint → Sliding Window
+   │        numbers from the tier       → 5 per 10 s
+   │
+   └─ 5. That limiter decides → 200 allowed  or  429 + Retry-After
+```
+
+### 5.2 Worked example
+
+Chai Corner (free tier) sends its 6th payment within 10 seconds.
 
 1. **Request arrives:** `POST /v1/payments` with header `X-Api-Key: ck_chai_123`.
 2. **Who is it?** Look up the key in the merchants table, which gives Chai Corner,
@@ -361,12 +390,52 @@ bench/
   results.json               Output of the three
 tests/                       pytest tests
 requirements.txt             flask, requests, gunicorn, pytest
+pyproject.toml               pytest settings (so tests can import limiter/)
 README.md
 ```
 
 The Node files (`src/`, `bench/benchmark.js`, `test/`, `public/`,
 `package.json`) are deleted once the Python translation passes the same tests.
 They stay in git history.
+
+### 10.1 How the code is designed (abstract classes)
+
+Rule: **an abstract class where there are several implementations of one idea;
+plain functions everywhere else.** An abstract class with only one subclass is
+extra code for nothing.
+
+**`RateLimiter` (abstract), with 4 subclasses.** The base class does everything
+that is the same for every algorithm, written once:
+
+- the per-merchant state table (`dict`: merchant id → small state object);
+- the **lock** that makes read-check-write atomic (Part 7);
+- `allow(id, now)` returns a `Decision(allowed, retry_after_ms, remaining)`;
+- `inspect(id, now)` returns the internal numbers for the dashboard, working on a
+  copy so it never changes real state;
+- `evict_idle(now)` deletes merchants whose state is back to "brand new" (full
+  bucket, zero counts). Deleting those cannot change any future decision, so
+  memory stays bounded at no cost in accuracy.
+
+Each algorithm only fills in four small hooks (this is the *template method*
+pattern):
+
+| Hook | Meaning | Fixed Window example |
+|---|---|---|
+| `_new_state(now)` | State for a merchant seen for the first time | window start, count 0 |
+| `_refresh(state, now)` | Bring state up to "now" (roll window, refill tokens) | new window, so count = 0 |
+| `_take(state, now)` | Allow and record it (return `None`), or return the ms to wait | count < limit, so count += 1 |
+| `_remaining(state, now)` | How many more would be allowed right now | limit - count |
+
+Each state is a `dataclass(slots=True)`: a couple of integers, no per-object
+dictionary, so 100,000 merchants stay small.
+
+**`TrafficPattern` (abstract), with 5 subclasses (milestone 3).** The base class
+runs the thread loop, sends the HTTP request and handles stop. Each pattern only
+answers "how long until the next request, given the last response?"
+
+**Not abstract:** policies, the event log, the decorator. Each has exactly one
+implementation. The merchant state `dict` inside `RateLimiter` is the single
+place a Redis store would plug in later.
 
 ---
 
@@ -376,13 +445,14 @@ The assignment says: algorithm first, then API, then benchmark, then UI.
 **Do not start a milestone until the previous one passes its check.**
 Commit after each one: the assignment grades the commit history.
 
-**Milestone 1: algorithms in Python.**
+**Milestone 1: algorithms in Python. (DONE: 34 tests pass; decisions and retry
+times identical to the Node version on 80,688 random requests.)**
 Translate the four limiters and `simulate` to Python. Add: a lock in every
 `allow()`; `inspect()`, which shows the internal numbers without changing them
 (for the dashboard gauges); a separate `capacity` for Token Bucket; removal of
 merchants idle for a long time. Translate the existing tests, plus a 50-thread
 test.
-*Done when:* `pytest` passes, and `python bench/benchmark.py` prints the same
+*Done when:* `pytest` passes, and `python -m bench.benchmark` prints the same
 numbers as today's README (10 / 5 / 5 / 5).
 
 **Milestone 2: the API.**
