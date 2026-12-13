@@ -1,19 +1,17 @@
 # ApiRateManager
 
-Per-merchant rate limiting for a payment API (5 requests per 10 s), in Node/Express.
+Per-merchant rate limiting for a payment API (5 requests per 10 s), in Python.
+Being rebuilt as a live Flask gateway: see `docs/PLAN.md`.
 
 ## Run
-    npm install
-    npm start        # dashboard at http://localhost:3000
-    npm test
-    npm run bench
+    pip install -r requirements.txt
+    pytest
+    python -m bench.benchmark
 
 ## Layout
-- `src/limiters.js`: the algorithms (read this first)
-- `src/simulate.js`: replays timestamps and measures the peak in any window
-- `src/server.js`: Express middleware, returns 429 + Retry-After
-- `public/index.html`: demo dashboard
-- `bench/benchmark.js`, `test/limiters.test.js`
+- `limiter/limiters.py`: the algorithms behind one abstract `RateLimiter` class (read this first)
+- `limiter/simulate.py`: replays timestamps and measures the peak in any window
+- `bench/benchmark.py`, `tests/test_limiters.py`
 
 ## Results (limit 5 per 10 s; peak = most admitted in any 10 s interval)
 
