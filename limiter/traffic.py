@@ -2,6 +2,7 @@
 through the real rate limiter. Nothing is simulated."""
 import itertools
 from abc import ABC, abstractmethod
+from http.client import HTTPException
 from threading import Event, Lock, Thread
 from typing import NamedTuple
 from urllib import error, request as http
@@ -9,7 +10,9 @@ from urllib import error, request as http
 from .limiters import require_positive_ints
 from .policies import UnknownName, now_ms
 
-MAX_RUNS = 10  # each run is a thread sending real requests; keep the laptop alive
+MAX_RUNS = 10       # each run is a thread sending real requests; keep the laptop alive
+MAX_COUNT = 100     # requests per burst or per interval, for the same reason
+MIN_GAP_MS = 10     # steady traffic never sends faster than 100 requests per second
 ENDPOINT_REQUESTS = {
     "payments": ("POST", "/v1/payments"),
     "status": ("GET", "/v1/payments/pay_demo"),
@@ -54,7 +57,7 @@ class Steady(TrafficPattern):
     defaults = (4, 10_000)
 
     def next_delay_ms(self, now, last):
-        return self.interval_ms // self.count
+        return max(MIN_GAP_MS, self.interval_ms // self.count)
 
 
 class Burst(TrafficPattern):
@@ -97,7 +100,9 @@ class PoliteRetry(Steady):
     defaults = (10, 10_000)
 
     def next_delay_ms(self, now, last):
-        return last.retry_after_ms if last and last.status == 429 else super().next_delay_ms(now, last)
+        if last and last.status == 429:
+            return max(MIN_GAP_MS, last.retry_after_ms)  # no Retry-After header must not mean "spin"
+        return super().next_delay_ms(now, last)
 
 
 class RetryStorm(Steady):
@@ -113,17 +118,26 @@ PATTERNS = {"steady": Steady, "burst": Burst, "boundary_attack": BoundaryAttack,
             "polite_retry": PoliteRetry, "retry_storm": RetryStorm}
 
 
+# Never use a proxy: an http_proxy setting (common on campus networks) would otherwise
+# send our requests to 127.0.0.1 through the proxy, and they would never arrive.
+_direct = http.build_opener(http.ProxyHandler({}))
+
+
+def _retry_after_ms(header) -> int:
+    return int(header) * 1000 if header and header.isdigit() else 0  # seconds; ignore HTTP dates
+
+
 def http_sender(base_url, method, path, api_key):
     def send() -> Reply:
         req = http.Request(base_url + path, method=method, headers={"X-Api-Key": api_key},
                            data=b"" if method == "POST" else None)
         try:
-            with http.urlopen(req, timeout=5) as response:
+            with _direct.open(req, timeout=5) as response:
                 return Reply(response.status)
         except error.HTTPError as e:  # 4xx / 5xx: still a real reply
             e.close()
-            return Reply(e.code, int(e.headers.get("Retry-After", 0)) * 1000)
-        except OSError:
+            return Reply(e.code, _retry_after_ms(e.headers.get("Retry-After")))
+        except (OSError, HTTPException):  # unreachable, or not a valid HTTP reply
             return Reply(0)
     return send
 
@@ -143,6 +157,8 @@ class Traffic:
             raise ValueError(f"unknown pattern {pattern!r}, use one of {sorted(PATTERNS)}")
         cls = PATTERNS[pattern]
         p = cls(cls.defaults[0] if count is None else count, cls.defaults[1] if interval_ms is None else interval_ms)
+        if p.count > MAX_COUNT:
+            raise ValueError(f"count must be at most {MAX_COUNT}")
         send = http_sender(base_url, *ENDPOINT_REQUESTS[endpoint], merchant["api_key"])
         with self._lock:
             if len(self._runs) >= MAX_RUNS:
