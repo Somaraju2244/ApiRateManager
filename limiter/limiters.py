@@ -20,7 +20,7 @@ class Decision(NamedTuple):
 
 def _require_positive_ints(**values):
     for name, value in values.items():
-        if not isinstance(value, int) or value <= 0:
+        if type(value) is not int or value <= 0:  # not isinstance: True would pass as 1
             raise ValueError(f"{name} must be a positive integer, got {value!r}")
 
 
@@ -33,11 +33,20 @@ class RateLimiter(ABC):
         self.limit, self.window_ms = limit, window_ms
         self._clients = {}  # client id -> state. The one place a shared store (Redis) would plug in.
         self._lock = Lock()
+        self._latest = 0  # latest time seen; time never moves backwards inside a limiter
+
+    def _advance(self, now):  # call with the lock held
+        # Threads read the clock before taking the lock, so a request can arrive stamped
+        # a moment "in the past". Treat it as the latest time: going back across a window
+        # edge would reset the counters and let extra requests through.
+        self._latest = max(self._latest, now)
+        return self._latest
 
     def allow(self, client_id, now: int) -> Decision:
         # Flask serves requests on several threads. Read, check and write must be one
         # step, or two simultaneous requests can both see "4 < 5" and both get through.
         with self._lock:
+            now = self._advance(now)
             state = self._clients.get(client_id)
             if state is None:
                 state = self._clients[client_id] = self._new_state(now)
@@ -48,6 +57,7 @@ class RateLimiter(ABC):
     def inspect(self, client_id, now: int) -> dict:
         """Internal numbers for the dashboard. Works on a copy, so it never changes real state."""
         with self._lock:
+            now = max(now, self._latest)  # same rule as allow(), without moving the clock
             state = deepcopy(self._clients.get(client_id) or self._new_state(now))
         self._refresh(state, now)
         return {**asdict(state), "remaining": self._remaining(state, now)}
@@ -57,6 +67,7 @@ class RateLimiter(ABC):
         A forgotten client starts fresh, which is exactly its current state, so no
         future decision changes. Returns how many were forgotten."""
         with self._lock:
+            now = self._advance(now)
             idle = [cid for cid, state in self._clients.items() if self._is_fresh(state, now)]
             for cid in idle:
                 del self._clients[cid]

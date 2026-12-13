@@ -12,8 +12,13 @@ from .limiters import FixedWindow, RateLimiter, SlidingWindowCounter, TokenBucke
 ALGORITHMS = {"fixed_window": FixedWindow, "sliding_window": SlidingWindowCounter, "token_bucket": TokenBucket}
 
 
+_EPOCH_OFFSET_NS = time.time_ns() - time.monotonic_ns()
+
+
 def now_ms() -> int:
-    return time.time_ns() // 1_000_000
+    # Monotonic: never jumps back when the system clock is adjusted. The offset keeps it
+    # in step with real time, so windows still start on round wall-clock seconds.
+    return (time.monotonic_ns() + _EPOCH_OFFSET_NS) // 1_000_000
 
 
 class UnknownName(LookupError):
@@ -29,7 +34,7 @@ class Policy:
 
     def build(self) -> RateLimiter:
         """A fresh limiter for this policy. The limiter's constructor validates the numbers."""
-        if self.algorithm not in ALGORITHMS:
+        if not isinstance(self.algorithm, str) or self.algorithm not in ALGORITHMS:
             raise ValueError(f"unknown algorithm {self.algorithm!r}, use one of {sorted(ALGORITHMS)}")
         if self.algorithm == "token_bucket":
             return TokenBucket(self.limit, self.window_ms, self.capacity)
@@ -43,6 +48,8 @@ class Gateway:
         self.clock = clock
         self._by_key = {m["api_key"]: dict(m) for m in merchants}
         self._by_id = {m["id"]: m for m in self._by_key.values()}
+        if not len(merchants) == len(self._by_key) == len(self._by_id):
+            raise ValueError("merchants must have unique ids and api keys")
         self._policies = {}  # (tier, endpoint) -> (Policy, its limiter)
         endpoint_algorithm = policies["endpoints"]
         for tier, numbers in policies["tiers"].items():
@@ -100,7 +107,7 @@ class Gateway:
         merchant = self._by_id.get(merchant_id)
         if merchant is None:
             raise UnknownName(f"no merchant {merchant_id!r}")
-        if tier not in self.tiers:
+        if not isinstance(tier, str) or tier not in self.tiers:
             raise ValueError(f"unknown tier {tier!r}, use one of {sorted(self.tiers)}")
         merchant["tier"] = tier  # their counters on the new tier's limiters start fresh
         return merchant
