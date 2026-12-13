@@ -1,0 +1,13 @@
+{
+  "name": "api-rate-manager",
+  "version": "1.0.0",
+  "description": "Per-merchant payment API rate limiting: Fixed Window, Sliding Window Counter, Token Bucket",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "bench": "node bench/benchmark.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}
