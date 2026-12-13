@@ -1,13 +1,17 @@
 """Payment gateway API. Run: flask --app app run"""
+import json
 import os
 from dataclasses import asdict
 from pathlib import Path
 
-from flask import Flask, request
+from flask import Flask, render_template, request
 
 from limiter.decorator import rate_limited
 from limiter.policies import Gateway, UnknownName, now_ms
-from limiter.traffic import PATTERNS, Traffic
+from limiter.simulate import simulate, spread
+from limiter.traffic import ENDPOINT_REQUESTS, PATTERNS, Traffic
+
+RESULTS = Path(__file__).parent / "bench" / "results.json"
 
 
 def create_app(data_dir=Path(__file__).parent / "data", clock=now_ms):
@@ -28,6 +32,10 @@ def create_app(data_dir=Path(__file__).parent / "data", clock=now_ms):
     @app.errorhandler(ValueError)
     def bad_request(e):
         return {"error": str(e)}, 400
+
+    @app.get("/")
+    def dashboard():
+        return render_template("index.html")
 
     # --- Merchant API: rate limited --------------------------------------------------
     @app.post("/v1/payments")
@@ -94,7 +102,7 @@ def create_app(data_dir=Path(__file__).parent / "data", clock=now_ms):
     def list_traffic():
         patterns = {name: {"count": cls.defaults[0], "interval_ms": cls.defaults[1], "about": cls.__doc__}
                     for name, cls in PATTERNS.items()}
-        return {"runs": traffic.runs(), "patterns": patterns}
+        return {"runs": traffic.runs(), "patterns": patterns, "endpoints": ENDPOINT_REQUESTS}
 
     @app.post("/api/traffic")
     def start_traffic():
@@ -111,6 +119,14 @@ def create_app(data_dir=Path(__file__).parent / "data", clock=now_ms):
     @app.delete("/api/traffic/<int:run_id>")
     def stop_traffic(run_id):
         return {"stopped": traffic.stop(run_id)}
+
+    # --- Benchmark: the required boundary burst, run now, plus the saved full results ----
+    @app.get("/api/benchmark")
+    def benchmark():
+        times = spread(9_500, 10_000, 30) + spread(10_000, 10_500, 30)
+        saved = json.loads(RESULTS.read_text()) if RESULTS.exists() else None
+        return {"boundary": {"limit": 5, "window_ms": 10_000, "requests": len(times),
+                             "rows": simulate(times, 5, 10_000)}, "saved": saved}
 
     return app
 
