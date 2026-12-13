@@ -474,7 +474,8 @@ decorator, the three `/v1` routes, the two `/admin` routes.
 next request follows the new rule. Tests cover: unknown key gives 401, headers
 present, a policy change resets counters.
 
-**Milestone 3: live features.**
+**Milestone 3: live features. (DONE: 21 new tests; live run: Fixed Window's shadow allowed 10
+around one window edge where Sliding Window allowed 5.)**
 Event log + `GET /api/events`, traffic patterns + virtual merchant threads,
 shadow mode.
 *Done when:* while a virtual merchant runs, `curl /api/events` returns new
