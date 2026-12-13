@@ -1,0 +1,13 @@
+# Render free tier: https://render.com -> New -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: apiratemanager
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # One worker process: all counters live in its memory. More workers would each keep
+    # their own counters and multiply every limit. Threads serve requests in parallel.
+    startCommand: gunicorn --workers 1 --threads 16 --bind 0.0.0.0:$PORT app:app
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"

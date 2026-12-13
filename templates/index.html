@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ApiRateManager · live rate limiting</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <h1>ApiRateManager <small>payment gateway rate limiting, live</small></h1>
+  <label class="switch"><input type="checkbox" id="shadow" checked> Shadow mode</label>
+</header>
+<p id="message" role="status"></p>
+
+<main>
+  <section class="card wide">
+    <h2>Traffic</h2>
+    <div class="row">
+      <label>Merchant <select id="merchant"></select></label>
+      <label>Endpoint <select id="endpoint"></select></label>
+      <button id="send-one">Send one request</button>
+    </div>
+    <div class="row">
+      <label>Pattern <select id="pattern"></select></label>
+      <label>Requests (N) <input id="count" type="number" min="1"></label>
+      <label>per interval (ms) <input id="interval" type="number" min="1"></label>
+      <button id="start" class="primary">Start virtual merchant</button>
+      <button id="stop-all">Stop all</button>
+    </div>
+    <p id="about" class="hint"></p>
+    <ul id="runs"></ul>
+  </section>
+
+  <section class="card wide">
+    <h2>Live timeline <small id="timeline-title"></small></h2>
+    <canvas id="timeline"></canvas>
+    <p class="hint"><span class="dot ok"></span> allowed <span class="dot no"></span> blocked.
+      Dashed lines are window edges. Every row judges the same requests: the enforced
+      algorithm answers the merchant, the shadows only record what they would have done.</p>
+  </section>
+
+  <section class="card">
+    <h2>Algorithm state <small>for the merchant and endpoint above</small></h2>
+    <div id="gauges"></div>
+  </section>
+
+  <section class="card">
+    <h2>Recent decisions</h2>
+    <table>
+      <thead><tr><th>Time</th><th>Merchant</th><th>Endpoint</th><th>Result</th><th>Shadows</th></tr></thead>
+      <tbody id="recent"></tbody>
+    </table>
+  </section>
+
+  <section class="card wide">
+    <h2>Policies <small>the endpoint picks the algorithm, the tier picks the numbers</small></h2>
+    <table id="policies"></table>
+    <h3>Merchants</h3>
+    <table id="merchants"></table>
+  </section>
+
+  <section class="card wide">
+    <h2>Benchmark <button id="bench">Run</button></h2>
+    <div id="bench-out"><p class="hint">Runs the required boundary burst now and shows the saved results of all benchmarks.</p></div>
+  </section>
+</main>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

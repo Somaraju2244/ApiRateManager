@@ -1,0 +1,8 @@
+[
+  {"id": "chai_corner", "name": "Chai Corner", "api_key": "key_chai_corner", "tier": "free"},
+  {"id": "campus_books", "name": "Campus Books", "api_key": "key_campus_books", "tier": "free"},
+  {"id": "quickmart", "name": "QuickMart", "api_key": "key_quickmart", "tier": "growth"},
+  {"id": "cityrides", "name": "CityRides", "api_key": "key_cityrides", "tier": "growth"},
+  {"id": "megabazaar", "name": "MegaBazaar", "api_key": "key_megabazaar", "tier": "enterprise"},
+  {"id": "flyhigh", "name": "FlyHigh Travel", "api_key": "key_flyhigh", "tier": "enterprise"}
+]
