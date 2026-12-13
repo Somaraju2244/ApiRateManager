@@ -111,11 +111,15 @@ def test_upgrading_a_merchant_lifts_the_block(client):
     ("/admin/policies/free/payments", {"limit": "5"}, 400),
     ("/admin/policies/free/payments", {"colour": "red"}, 400),
     ("/admin/policies/free/payments", {"algorithm": "magic"}, 400),
+    ("/admin/policies/free/payments", {"algorithm": ["fixed_window"]}, 400),
+    ("/admin/policies/free/payments", {"limit": True}, 400),
     ("/admin/policies/free/payments", {"capacity": 9}, 400),  # capacity is token bucket only
     ("/admin/policies/free/payments", [1, 2], 400),
     ("/admin/policies/gold/payments", {"limit": 5}, 404),
     ("/admin/policies/free/refunds", {"limit": 5}, 404),
     ("/admin/merchants/chai_corner", {"tier": "gold"}, 400),
+    ("/admin/merchants/chai_corner", {"tier": ["growth"]}, 400),
+    ("/admin/merchants/chai_corner", {}, 400),
     ("/admin/merchants/nobody", {"tier": "free"}, 404),
 ])
 def test_bad_admin_requests_are_rejected_and_change_nothing(client, url, body, code):
@@ -131,3 +135,10 @@ def test_a_tier_missing_an_endpoint_fails_at_startup():
                 "tiers": {"free": {"payments": {"limit": 5, "window_ms": 10_000}}}}
     with pytest.raises(ValueError, match="free"):
         Gateway([], policies)
+
+
+def test_duplicate_merchants_fail_at_startup():
+    policies = {"endpoints": {}, "tiers": {"free": {}}}
+    twins = [{"id": "a", "api_key": "k1", "tier": "free"}, {"id": "a", "api_key": "k2", "tier": "free"}]
+    with pytest.raises(ValueError, match="unique"):
+        Gateway(twins, policies)

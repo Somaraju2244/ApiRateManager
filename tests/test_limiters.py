@@ -59,8 +59,9 @@ def test_remaining_counts_down(algorithm):
 
 @pytest.mark.parametrize("algorithm", ALL)
 def test_bad_config_is_rejected(algorithm):
-    with pytest.raises(ValueError):
-        algorithm(0, 1000)
+    for limit in (0, -1, 2.5, "5", True):
+        with pytest.raises(ValueError):
+            algorithm(limit, 1000)
 
 
 # --- Same-instant requests (interview question 3) ---------------------------------------
@@ -85,6 +86,24 @@ def test_50_threads_at_once_never_exceed_the_limit(algorithm):
     for t in threads:
         t.join()
     assert sum(results) == 5
+
+
+@pytest.mark.parametrize("algorithm", ALL)
+def test_a_late_stamped_request_never_resets_the_counters(algorithm):
+    # Thread A reads the clock (999), thread B reads it (1000) and wins the lock.
+    # A then arrives "in the past", just before the window edge.
+    limiter = algorithm(2, 1000)
+    got = [limiter.allow("c", t).allowed for t in [1000, 1000, 999, 1000, 1000]]
+    assert got == [True, True, False, False, False]
+
+
+@pytest.mark.parametrize("algorithm", ALL)
+def test_eviction_with_a_late_time_keeps_a_full_client(algorithm):
+    limiter = algorithm(2, 1000)
+    limiter.allow("c", 1000)
+    limiter.allow("c", 1000)
+    assert limiter.evict_idle(999) == 0
+    assert not limiter.allow("c", 1000).allowed
 
 
 # --- Retry-After, inspect, eviction ------------------------------------------------------
