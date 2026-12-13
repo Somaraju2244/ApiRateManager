@@ -5,13 +5,23 @@ Being rebuilt as a live Flask gateway: see `docs/PLAN.md`.
 
 ## Run
     pip install -r requirements.txt
+    flask --app app run        # API on http://127.0.0.1:5000
     pytest
     python -m bench.benchmark
+
+Try it (free tier: the 6th payment in 10 s gets 429 + Retry-After):
+
+    curl -i -X POST localhost:5000/v1/payments -H 'X-Api-Key: key_chai_corner'
+    curl -X PUT localhost:5000/admin/policies/free/payments -H 'Content-Type: application/json' -d '{"limit": 2}'
+    curl -X PUT localhost:5000/admin/merchants/chai_corner -H 'Content-Type: application/json' -d '{"tier": "growth"}'
 
 ## Layout
 - `limiter/limiters.py`: the algorithms behind one abstract `RateLimiter` class (read this first)
 - `limiter/simulate.py`: replays timestamps and measures the peak in any window
-- `bench/benchmark.py`, `tests/test_limiters.py`
+- `limiter/policies.py`: merchants and policies; the endpoint picks the algorithm, the tier picks the numbers
+- `limiter/decorator.py`: `@rate_limited(endpoint)`, returns 429 + Retry-After
+- `app.py`: Flask routes (`/v1/*` limited, `/admin/*` live changes); limits live in `data/*.json`
+- `bench/benchmark.py`, `tests/`
 
 ## Results (limit 5 per 10 s; peak = most admitted in any 10 s interval)
 

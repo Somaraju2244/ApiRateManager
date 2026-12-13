@@ -176,7 +176,7 @@ Request arrives
 
 Chai Corner (free tier) sends its 6th payment within 10 seconds.
 
-1. **Request arrives:** `POST /v1/payments` with header `X-Api-Key: ck_chai_123`.
+1. **Request arrives:** `POST /v1/payments` with header `X-Api-Key: key_chai_corner`.
 2. **Who is it?** Look up the key in the merchants table, which gives Chai Corner,
    tier `free`. Unknown key gives `401`.
 3. **Which rule?** Look up policy `(free, payments)`, which is Sliding Window,
@@ -189,9 +189,11 @@ Chai Corner (free tier) sends its 6th payment within 10 seconds.
 6. **Record** the decision in the event log (time, merchant, endpoint,
    algorithm, allowed/blocked, shadow answers).
 7. **Reply:** `429 Too Many Requests` with headers
-   `Retry-After: 2`, `RateLimit-Limit: 5`, `RateLimit-Remaining: 0`,
-   `RateLimit-Reset: 2`. If it had been allowed, the payment route runs and returns
+   `Retry-After: 2`, `RateLimit-Limit: 5`, `RateLimit-Remaining: 0`.
+   If it had been allowed, the payment route runs and returns
    `200 {"status": "payment accepted"}` with the same `RateLimit-*` headers.
+   (No `RateLimit-Reset` header: "when does the limit reset" means something
+   different for each algorithm, and `Retry-After` already says when to retry.)
 
 In Flask, steps 2-7 live in one decorator, so each route reads like:
 
@@ -455,7 +457,7 @@ test.
 *Done when:* `pytest` passes, and `python -m bench.benchmark` prints the same
 numbers as today's README (10 / 5 / 5 / 5).
 
-**Milestone 2: the API.**
+**Milestone 2: the API. (DONE: 20 API tests pass; checked with curl on a live server.)**
 `merchants.json`, `policies.json`, `policies.py`, the `@rate_limited`
 decorator, the three `/v1` routes, the two `/admin` routes.
 *Done when:* using `curl`, a free merchant is blocked on the 6th payment with a
