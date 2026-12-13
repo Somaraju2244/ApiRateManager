@@ -236,7 +236,7 @@ is faked. Patterns:
 |---|---|---|
 | Steady | One request every N ms, below the limit | Under the limit, nobody is blocked |
 | Burst | 8 requests at once, then quiet | Token Bucket lets honest bursts through |
-| Boundary attack | Waits until 0.5 s before a window edge, sends a burst, then another burst just after the edge | **The core flaw:** Fixed Window lets 2x through, the others do not |
+| Boundary attack | Waits until 0.5 s before a window edge, sends a burst, then another burst just after the edge, then rests one window so the next attack also starts on empty windows | **The core flaw:** Fixed Window lets 2x through, the others do not |
 | Retry storm | On 429, retries immediately and ignores `Retry-After` | Wastes requests; almost all get blocked |
 | Polite retry | On 429, waits exactly `Retry-After` seconds | Almost no wasted requests: why `Retry-After` exists |
 
@@ -318,16 +318,17 @@ The assignment says benchmarking is mandatory. We run three.
 
 ### 8.2 Same test through the real server
 
-Start the server, run the boundary-attack virtual merchant against
-`/v1/payments` once with each algorithm, and read the results back from the
-event log. Repeat 5 times and report the middle value (real clocks wobble by a
-few ms). This proves the result holds in the real app, not just on paper.
+Start the server and send a boundary attack (25 requests just before an edge,
+25 just after) to `/v1/payments`. Shadow mode makes all three algorithms judge
+the very same requests, so one attack measures all three; read the results back
+from the event log. Repeat 5 times and report the middle value (real clocks
+wobble by a few ms). This proves the result holds in the real app, not just on paper.
 
 ### 8.3 Cost: speed and memory
 
 - **Speed:** time 1,000,000 decisions per algorithm (`time.perf_counter_ns`),
   report microseconds per decision. All three should be similar: O(1).
-- **Memory:** create 100,000 merchants per algorithm and measure memory with
+- **Memory:** create 10,000 merchants per algorithm, each filled to its limit, and measure memory with
   Python's `tracemalloc`. Fixed / Sliding / Token Bucket stay flat per merchant.
   Sliding Log grows with the limit (it stores every timestamp), so we run it at
   limit 5 and 100 to show the growth.
@@ -398,9 +399,12 @@ bench/
   benchmark.py               8.1: excess over limit
   live.py                    8.2: same test through the real server
   perf.py                    8.3: speed and memory
+  results.py                 Each script saves its section of results.json
   results.json               Output of the three
 tests/                       pytest tests
-requirements.txt             flask, requests, gunicorn, pytest
+requirements.txt             flask, gunicorn, pytest (virtual merchants use Python's own urllib)
+render.yaml                  Render deploy: one gunicorn worker
+docs/dashboard.jpg           screenshot for the README
 pyproject.toml               pytest settings (so tests can import limiter/)
 README.md
 ```

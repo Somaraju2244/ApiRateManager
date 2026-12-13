@@ -144,7 +144,7 @@ around a real window edge, over HTTP, 5 runs. Shadow mode lets all three judge t
 ```bash
 pip install -r requirements.txt
 flask --app app run --with-threads      # dashboard at http://127.0.0.1:5000
-pytest                                  # 91 tests
+pytest                                  # 95 tests
 python -m bench.benchmark               # 1. simulated (instant)
 python -m bench.perf                    # 4. cost (~10 s)
 python -m bench.live                    # 2. through the real server (~1 min)
@@ -196,7 +196,7 @@ limiter/simulate.py     replay timestamps, "most admitted in any window"
 data/                   merchants.json, policies.json
 templates/, static/     dashboard: HTML, CSS, one plain JS file
 bench/                  benchmark.py, live.py, perf.py -> results.json
-tests/                  91 pytest tests
+tests/                  95 pytest tests
 ```
 
 **Design:** abstract base classes only where there are several versions of one idea.
