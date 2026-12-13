@@ -50,7 +50,7 @@ class TrafficPattern(ABC):
 
 
 class Steady(TrafficPattern):
-    """`count` requests evenly spread over every `interval_ms`."""
+    """`count` requests evenly spread over each `interval_ms`."""
     defaults = (4, 10_000)
 
     def next_delay_ms(self, now, last):
@@ -58,7 +58,7 @@ class Steady(TrafficPattern):
 
 
 class Burst(TrafficPattern):
-    """`count` requests back to back, then quiet for `interval_ms`."""
+    """`count` requests back to back, then quiet for one `interval_ms`."""
     defaults = (8, 5_000)
 
     def next_delay_ms(self, now, last):
@@ -66,8 +66,9 @@ class Burst(TrafficPattern):
 
 
 class BoundaryAttack(TrafficPattern):
-    """`count` requests just before a window edge and `count` just after it.
-    `interval_ms` is the window being attacked: windows start at multiples of their
+    """`count` requests just before a window edge and `count` just after it, then a rest
+    of one full window so both windows of the next attack start empty.
+    The `interval_ms` is the window being attacked: windows start at multiples of their
     length, so the edges are predictable."""
     defaults = (8, 10_000)
 
@@ -79,9 +80,12 @@ class BoundaryAttack(TrafficPattern):
         step = self.sent % (2 * self.count)
         if step == 0:  # new attack: aim `lead` ms before the next edge that is far enough away
             lead = min(500, self.interval_ms // 4)
-            self._edge = (now // self.interval_ms + 1) * self.interval_ms
-            if self._edge - lead <= now:
-                self._edge += self.interval_ms
+            edge = (now // self.interval_ms + 1) * self.interval_ms
+            if edge - lead <= now:
+                edge += self.interval_ms
+            if self._edge:  # skip the window the last "after" burst used
+                edge = max(edge, self._edge + 2 * self.interval_ms)
+            self._edge = edge
             return self._edge - lead - now
         if step == self.count:  # second burst: just after the same edge
             return max(0, self._edge + 20 - now)

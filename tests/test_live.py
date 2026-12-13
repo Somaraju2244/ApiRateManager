@@ -118,7 +118,7 @@ def test_boundary_attack_sends_on_both_sides_of_the_window_edge():
         now += 3  # each request takes 3 ms
     assert all(19_500 <= t < 20_000 for t in sent_at[:5])   # just before the edge at 20 s
     assert all(20_000 <= t < 20_100 for t in sent_at[5:10])  # just after it
-    assert sent_at[10] == 29_500                             # next attack: before the 30 s edge
+    assert sent_at[10] == 39_500  # next attack skips a window: before the 40 s edge, not 30 s
 
 
 @pytest.mark.parametrize("cls", [Steady, Burst, BoundaryAttack, PoliteRetry, RetryStorm])
