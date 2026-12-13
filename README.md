@@ -42,29 +42,4 @@ Limit 4 per 10 s, t = [8, 9, 10, 11, 18, 19]
 - The exact log would *allow* t=19: (9, 19] holds only 10, 11, 18.
   The counter over-blocks here because it assumes 8 and 9 were spread over [0,10).
 
-## Interview answers
 
-**Why can Fixed Window allow 2x?** The counter resets at fixed boundaries and forgets
-the past. With limit 5 / 10 s: 5 requests at t=9.9 and 5 at t=10.0 are all allowed,
-which is 10 requests in 0.1 s.
-
-**How does Token Bucket refill without a timer?** It stores the token count and last
-refill time. On each request:
-`tokens = min(capacity, tokens + elapsed x rate)`.
-
-**Two requests in the same millisecond?** The risk is read-check-write interleaving:
-both read count=4, both pass, both write 5. Here one Node process runs JavaScript on
-one thread and `allow()` has no `await`, so each call finishes before the next starts.
-With several servers sharing Redis this protection is gone: do the check and update
-atomically in a Lua script (or `INCR` for fixed window).
-
-**Follow-ups to prepare**
-- Restart: state is in memory, so all limits reset.
-- Many clients: the Map grows forever; expire idle entries.
-- Multiple instances: each enforces its own limit; share state in Redis.
-- Security: the demo trusts `X-Merchant-Id`; derive it from an authenticated API key.
-
-## Resume bullet
-Built a per-merchant API rate-limiting gateway in Node/Express with Fixed Window,
-Sliding Window Counter and Token Bucket; showed Fixed Window admits 100% over its limit
-under a 60-request boundary burst, reduced to 0% in that test by Sliding Window Counter.
