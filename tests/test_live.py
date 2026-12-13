@@ -1,3 +1,4 @@
+import http.server
 import json
 import threading
 import time
@@ -8,8 +9,8 @@ from werkzeug.serving import make_server
 
 from app import create_app
 from limiter.events import EventLog
-from limiter.traffic import (ENDPOINT_REQUESTS, MAX_RUNS, BoundaryAttack, Burst, PoliteRetry, Reply,
-                             RetryStorm, Steady)
+from limiter.traffic import (ENDPOINT_REQUESTS, MAX_COUNT, MAX_RUNS, MIN_GAP_MS, BoundaryAttack, Burst,
+                             PoliteRetry, Reply, RetryStorm, Steady, http_sender)
 
 FREE = {"X-Api-Key": "key_chai_corner"}
 EDGE = 60_010_000  # a 10 s window edge
@@ -121,6 +122,51 @@ def test_boundary_attack_sends_on_both_sides_of_the_window_edge():
     assert sent_at[10] == 39_500  # next attack skips a window: before the 40 s edge, not 30 s
 
 
+def test_patterns_never_spin_or_flood():
+    assert PoliteRetry(10, 10_000).next_delay_ms(0, Reply(429, 0)) == MIN_GAP_MS  # 429 without Retry-After
+    assert Steady(50, 20).next_delay_ms(0, None) == MIN_GAP_MS                    # 50 per 20 ms
+
+
+@pytest.fixture
+def odd_server():
+    """A server that answers in ways ours never does."""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/ok":
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            elif self.path == "/date":
+                self.send_response(429)
+                self.send_header("Retry-After", "Wed, 21 Oct 2026 07:28:00 GMT")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            else:
+                self.wfile.write(b"not http at all\r\n\r\n")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+
+
+def test_odd_replies_never_crash_a_virtual_merchant(odd_server):
+    assert http_sender(odd_server, "GET", "/date", "k")() == Reply(429, 0)  # HTTP-date Retry-After
+    assert http_sender(odd_server, "GET", "/bad", "k")() == Reply(0)        # not a valid reply
+    assert http_sender("http://127.0.0.1:9", "GET", "/", "k")() == Reply(0)  # nothing listening
+
+
+def test_virtual_merchants_ignore_proxy_settings(odd_server, monkeypatch):
+    # What an http_proxy setting does at startup: urllib's default opener routes every
+    # request, even to 127.0.0.1, through the proxy. Here: a dead one, as on some campus networks.
+    dead = urllib.request.build_opener(urllib.request.ProxyHandler({"http": "http://10.255.255.1:9"}))
+    monkeypatch.setattr(urllib.request, "_opener", dead)
+    assert http_sender(odd_server, "GET", "/ok", "k")() == Reply(200)
+
+
 @pytest.mark.parametrize("cls", [Steady, Burst, BoundaryAttack, PoliteRetry, RetryStorm])
 def test_patterns_reject_bad_numbers(cls):
     for count, interval in [(0, 1000), (5, 0), (True, 1000), (5, "1000")]:
@@ -139,6 +185,7 @@ def test_every_rate_limited_endpoint_can_get_traffic(client):
     ({"merchant": "chai_corner", "endpoint": "refunds", "pattern": "steady"}, 404),
     ({"merchant": "chai_corner", "endpoint": "payments", "pattern": "flood"}, 400),
     ({"merchant": "chai_corner", "endpoint": "payments", "pattern": "steady", "count": 0}, 400),
+    ({"merchant": "chai_corner", "endpoint": "payments", "pattern": "burst", "count": MAX_COUNT + 1}, 400),
     ({"merchant": ["x"], "endpoint": "payments", "pattern": "steady"}, 404),
 ])
 def test_bad_traffic_requests_are_rejected(client, body, code):
