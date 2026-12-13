@@ -1,0 +1,160 @@
+{
+  "simulated": {
+    "limit": 5,
+    "window_ms": 10000,
+    "scenarios": {
+      "Boundary burst: 30 just before + 30 just after t=10s": [
+        {
+          "name": "Fixed Window",
+          "admitted": 10,
+          "peak": 10,
+          "excess": 5,
+          "excess_pct": 100.0
+        },
+        {
+          "name": "Sliding Window Counter",
+          "admitted": 5,
+          "peak": 5,
+          "excess": 0,
+          "excess_pct": 0.0
+        },
+        {
+          "name": "Token Bucket",
+          "admitted": 5,
+          "peak": 5,
+          "excess": 0,
+          "excess_pct": 0.0
+        },
+        {
+          "name": "Sliding Log (reference)",
+          "admitted": 5,
+          "peak": 5,
+          "excess": 0,
+          "excess_pct": 0.0
+        }
+      ],
+      "Burst at end of window, then steady flood": [
+        {
+          "name": "Fixed Window",
+          "admitted": 15,
+          "peak": 10,
+          "excess": 5,
+          "excess_pct": 100.0
+        },
+        {
+          "name": "Sliding Window Counter",
+          "admitted": 13,
+          "peak": 9,
+          "excess": 4,
+          "excess_pct": 80.0
+        },
+        {
+          "name": "Token Bucket",
+          "admitted": 15,
+          "peak": 9,
+          "excess": 4,
+          "excess_pct": 80.0
+        },
+        {
+          "name": "Sliding Log (reference)",
+          "admitted": 11,
+          "peak": 5,
+          "excess": 0,
+          "excess_pct": 0.0
+        }
+      ],
+      "Steady flood from t=0 for 60s": [
+        {
+          "name": "Fixed Window",
+          "admitted": 30,
+          "peak": 5,
+          "excess": 0,
+          "excess_pct": 0.0
+        },
+        {
+          "name": "Sliding Window Counter",
+          "admitted": 25,
+          "peak": 5,
+          "excess": 0,
+          "excess_pct": 0.0
+        },
+        {
+          "name": "Token Bucket",
+          "admitted": 34,
+          "peak": 9,
+          "excess": 4,
+          "excess_pct": 80.0
+        },
+        {
+          "name": "Sliding Log (reference)",
+          "admitted": 30,
+          "peak": 5,
+          "excess": 0,
+          "excess_pct": 0.0
+        }
+      ]
+    },
+    "status_bursts": {
+      "requests": 30,
+      "served": {
+        "Fixed Window, 1 per 1 s": 6,
+        "Sliding Window, 1 per 1 s": 6,
+        "Token Bucket, 1 per 1 s, burst 5": 30
+      }
+    }
+  },
+  "perf": {
+    "calls": 1000000,
+    "clients": 10000,
+    "ns_per_decision": {
+      "Fixed Window": 731,
+      "Sliding Window Counter": 1204,
+      "Token Bucket": 1001,
+      "Sliding Log (reference)": 879
+    },
+    "bytes_per_client": {
+      "Fixed Window, limit 5": 110,
+      "Fixed Window, limit 100": 110,
+      "Sliding Window Counter, limit 5": 118,
+      "Sliding Window Counter, limit 100": 118,
+      "Token Bucket, limit 5": 78,
+      "Token Bucket, limit 100": 78,
+      "Sliding Log (reference), limit 5": 830,
+      "Sliding Log (reference), limit 100": 1886
+    }
+  },
+  "live": {
+    "limit": 5,
+    "window_ms": 10000,
+    "requests_per_run": 50,
+    "runs": 5,
+    "excess_per_run": {
+      "sliding_window": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "fixed_window": [
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "token_bucket": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "median_excess": {
+      "sliding_window": 0,
+      "fixed_window": 5,
+      "token_bucket": 0
+    }
+  }
+}
