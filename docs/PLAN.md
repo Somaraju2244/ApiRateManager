@@ -491,7 +491,8 @@ limit, Sliding Window and Token Bucket 0%; Token Bucket served 100% of honest st
 *Done when:* a boundary attack with shadow mode visibly shows Fixed Window
 allowing about 10 inside one 10-second stretch, while Sliding blocks.
 
-**Milestone 6: README, deploy, recording.**
+**Milestone 6: README, deploy, recording. (README and render.yaml DONE; the start command was
+tested under gunicorn. Still to do by hand: deploy on Render and record the backup video.)**
 README per the assignment (problem, algorithm choice and why, complexity,
 trade-offs, setup, benchmark results, screenshot). Deploy on **Render** (free
 tier) with `gunicorn -w 1 --threads 8 app:app`. That is one process, so there is one
