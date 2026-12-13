@@ -1,3 +1,4 @@
-node_modules/
 docs/BUILD_PROMPT.md
-
+__pycache__/
+.pytest_cache/
+.venv/
