@@ -271,6 +271,15 @@ can be inside at a time.
 **Test:** 50 threads hit the same merchant at the same instant; exactly 5 must be
 allowed.
 
+**A second, sneakier race (found and fixed in review).** The decorator reads
+the clock *before* taking the lock. Thread A reads 9.999 s, thread B reads
+10.000 s, and B wins the lock. A now arrives "in the past", just before the
+window edge, and Fixed Window or Sliding Window would reset the counter to that
+older window and let extra requests through. Fix: each limiter remembers the
+latest time it has seen and treats an older timestamp as that time. The live
+clock is also monotonic, so a system clock adjustment can't move time
+backwards either. Tested by `test_a_late_stamped_request_never_resets_the_counters`.
+
 **Beyond one server:** if we ran 3 copies of the server, each would have its own
 counters in memory, so a merchant would get 3x the limit. The real fix is a
 shared store such as Redis, with the check-and-update done as one atomic step
