@@ -487,7 +487,7 @@ limit, Sliding Window and Token Bucket 0%; Token Bucket served 100% of honest st
 `benchmark.py`, `live.py`, `perf.py` write `results.json`.
 *Done when:* all three print their tables and the headline number is recorded.
 
-**Milestone 5: dashboard.**
+**Milestone 5: dashboard. (DONE: checked in a browser; the boundary attack shows 10 allowed for Fixed Window and 5 for the others on the same requests.)**
 *Done when:* a boundary attack with shadow mode visibly shows Fixed Window
 allowing about 10 inside one 10-second stretch, while Sliding blocks.
 
