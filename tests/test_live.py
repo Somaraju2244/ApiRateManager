@@ -182,3 +182,26 @@ def test_virtual_merchant_sends_real_requests_through_the_limiter(monkeypatch):
         assert all(e["merchant"] == "chai_corner" and e["shadow"] for e in events)
     finally:
         server.shutdown()
+
+
+# --- Dashboard ---------------------------------------------------------------------------------------
+
+def test_dashboard_page_and_its_files_are_served(client):
+    page = client.get("/")
+    assert page.status_code == 200 and b"ApiRateManager" in page.data
+    assert client.get("/static/app.js").status_code == 200
+    assert client.get("/static/style.css").status_code == 200
+
+
+def test_benchmark_endpoint_runs_the_required_boundary_burst(client):
+    result = client.get("/api/benchmark").json["boundary"]
+    by_name = {r["name"]: r for r in result["rows"]}
+    assert result["requests"] >= 50
+    assert by_name["Fixed Window"]["excess_pct"] == 100
+    assert by_name["Sliding Window Counter"]["excess"] == by_name["Token Bucket"]["excess"] == 0
+
+
+def test_traffic_listing_tells_the_dashboard_every_pattern_and_endpoint(client):
+    listing = client.get("/api/traffic").json
+    assert set(listing["patterns"]) == {"steady", "burst", "boundary_attack", "polite_retry", "retry_storm"}
+    assert listing["endpoints"]["payments"] == ["POST", "/v1/payments"]
