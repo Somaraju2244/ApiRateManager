@@ -12,8 +12,7 @@ def rate_limited(endpoint: str):
             merchant = gateway.merchant(request.headers.get("X-Api-Key"))
             if merchant is None:
                 return {"error": "missing or unknown X-Api-Key"}, 401
-            policy, limiter = gateway.limiter(merchant["tier"], endpoint)
-            decision = limiter.allow(merchant["id"], gateway.clock())
+            policy, decision = gateway.decide(merchant, endpoint)
             headers = {"RateLimit-Limit": policy.capacity or policy.limit,  # biggest burst allowed
                        "RateLimit-Remaining": decision.remaining}
             if not decision.allowed:

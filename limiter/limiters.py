@@ -18,7 +18,7 @@ class Decision(NamedTuple):
     remaining: int       # requests that would still be allowed right now
 
 
-def _require_positive_ints(**values):
+def require_positive_ints(**values):
     for name, value in values.items():
         if type(value) is not int or value <= 0:  # not isinstance: True would pass as 1
             raise ValueError(f"{name} must be a positive integer, got {value!r}")
@@ -29,7 +29,7 @@ class RateLimiter(ABC):
     Each algorithm only implements the four hooks at the bottom."""
 
     def __init__(self, limit: int, window_ms: int):
-        _require_positive_ints(limit=limit, window_ms=window_ms)
+        require_positive_ints(limit=limit, window_ms=window_ms)
         self.limit, self.window_ms = limit, window_ms
         self._clients = {}  # client id -> state. The one place a shared store (Redis) would plug in.
         self._lock = Lock()
@@ -181,7 +181,7 @@ class TokenBucket(RateLimiter):
     def __init__(self, limit: int, window_ms: int, capacity: int | None = None):
         super().__init__(limit, window_ms)
         self.capacity = limit if capacity is None else capacity
-        _require_positive_ints(capacity=self.capacity)
+        require_positive_ints(capacity=self.capacity)
         self._full = self.capacity * window_ms
 
     def _new_state(self, now):
