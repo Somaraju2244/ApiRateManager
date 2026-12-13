@@ -1,0 +1,24 @@
+{
+  "endpoints": {
+    "payments": "sliding_window",
+    "status": "token_bucket",
+    "reports": "fixed_window"
+  },
+  "tiers": {
+    "free": {
+      "payments": {"limit": 5, "window_ms": 10000},
+      "status": {"limit": 1, "window_ms": 1000, "capacity": 5},
+      "reports": {"limit": 3, "window_ms": 60000}
+    },
+    "growth": {
+      "payments": {"limit": 20, "window_ms": 10000},
+      "status": {"limit": 5, "window_ms": 1000, "capacity": 20},
+      "reports": {"limit": 10, "window_ms": 60000}
+    },
+    "enterprise": {
+      "payments": {"limit": 100, "window_ms": 10000},
+      "status": {"limit": 25, "window_ms": 1000, "capacity": 100},
+      "reports": {"limit": 50, "window_ms": 60000}
+    }
+  }
+}
