@@ -482,7 +482,8 @@ shadow mode.
 decisions with shadow answers. A test checks that the boundary attack really
 sends on both sides of the window edge.
 
-**Milestone 4: benchmarks.**
+**Milestone 4: benchmarks. (DONE: simulated and live both show Fixed Window 100% over the
+limit, Sliding Window and Token Bucket 0%; Token Bucket served 100% of honest status bursts vs 20%.)**
 `benchmark.py`, `live.py`, `perf.py` write `results.json`.
 *Done when:* all three print their tables and the headline number is recorded.
 
