@@ -4,6 +4,7 @@
 const ALGOS = ["fixed_window", "sliding_window", "token_bucket"];
 const LABEL = { fixed_window: "Fixed Window", sliding_window: "Sliding Window", token_bucket: "Token Bucket" };
 const POLL_MS = 300;
+const RETRY_MS = 2000; // while the server is down, ask less often
 const state = { events: [], lastId: 0, offset: 0, inspect: null, policies: [], merchants: [], patterns: {}, endpoints: {} };
 
 const $ = (sel) => document.querySelector(sel);
@@ -146,6 +147,7 @@ $("#shadow").onchange = () => act(() => api("PUT", "/admin/shadow", { enabled: $
 // --- Live view: events, gauges, timeline ---------------------------------------------------------------
 
 async function poll() {
+  let wait = POLL_MS;
   try {
     const { events, shadow_mode } = await api("GET", `/api/events?after=${state.lastId}`);
     if (events.length) {
@@ -162,8 +164,9 @@ async function poll() {
     if ($("#message").textContent.startsWith("Server")) $("#message").textContent = "";
   } catch (e) {
     $("#message").textContent = `Server unreachable: ${e.message}`;
+    wait = RETRY_MS;
   }
-  setTimeout(poll, POLL_MS);
+  setTimeout(poll, wait);
 }
 
 function renderRecent() {
@@ -255,7 +258,8 @@ function drawTimeline() {
       ctx.fillText(`${LABEL[algo]}${algo === info.policy.algorithm ? " (enforced)" : " (shadow)"}`, 4, base - 16);
       ctx.fillStyle = "#656d76";
       ctx.font = "12px system-ui, sans-serif";
-      ctx.fillText(`most allowed in any ${W / 1000} s: ${peak(allowedTimes, W)}`, 4, base);
+      // Threads can record events a millisecond out of order; peak() needs sorted times.
+      ctx.fillText(`most allowed in any ${W / 1000} s: ${peak(allowedTimes.sort((a, b) => a - b), W)}`, 4, base);
     });
   }
   requestAnimationFrame(drawTimeline);
