@@ -222,6 +222,9 @@ def test_virtual_merchant_sends_real_requests_through_the_limiter(monkeypatch):
         deadline = time.time() + 5
         while len(c.get("/api/events").json["events"]) < 8 and time.time() < deadline:
             time.sleep(0.05)
+        run = c.get("/api/traffic").json["runs"][0]
+        # The runner counts its own 429s (read while it runs, so allow one in flight).
+        assert run["sent"] >= 8 and run["sent"] - 4 <= run["blocked"] <= run["sent"] - 3
         c.delete("/api/traffic")
         events = c.get("/api/events").json["events"]
         assert len(events) >= 8
@@ -252,3 +255,29 @@ def test_traffic_listing_tells_the_dashboard_every_pattern_and_endpoint(client):
     listing = client.get("/api/traffic").json
     assert set(listing["patterns"]) == {"steady", "burst", "boundary_attack", "polite_retry", "retry_storm"}
     assert listing["endpoints"]["payments"] == ["POST", "/v1/payments"]
+
+
+# --- Expo: reset before a demo, and the one slide ---------------------------------------------
+
+def test_reset_restores_policies_and_tiers_stops_traffic_and_clears_counters(client):
+    before = client.get("/admin/policies").json
+    for _ in range(6):
+        client.post("/v1/payments", headers=FREE)
+    client.put("/admin/policies/free/payments", json={"algorithm": "fixed_window", "limit": 1})
+    client.put("/admin/merchants/chai_corner", json={"tier": "growth"})
+    client.put("/admin/shadow", json={"enabled": False})
+    client.post("/api/traffic", json={"merchant": "chai_corner", "endpoint": "payments",
+                                      "pattern": "steady", "count": 1, "interval_ms": 60_000})
+
+    assert client.post("/admin/reset").json == {"reset": True, "stopped_runs": 1}
+    assert client.get("/admin/policies").json == before
+    assert next(m for m in client.get("/admin/merchants").json if m["id"] == "chai_corner")["tier"] == "free"
+    assert client.get("/api/traffic").json["runs"] == []
+    assert client.get("/api/events").json == {"events": [], "shadow_mode": True}
+    assert all(client.post("/v1/payments", headers=FREE).status_code == 200 for _ in range(5))
+
+
+def test_slide_shows_the_measured_headline(client):
+    page = client.get("/slide")
+    assert page.status_code == 200
+    assert b"100%" in page.data and b"Fixed Window" in page.data and b"O(1) time" in page.data
