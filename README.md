@@ -144,7 +144,7 @@ around a real window edge, over HTTP, 5 runs. Shadow mode lets all three judge t
 ```bash
 pip install -r requirements.txt
 flask --app app run --with-threads      # dashboard at http://127.0.0.1:5000
-pytest                                  # 95 tests
+pytest                                  # 97 tests
 python -m bench.benchmark               # 1. simulated (instant)
 python -m bench.perf                    # 4. cost (~10 s)
 python -m bench.live                    # 2. through the real server (~1 min)
@@ -157,6 +157,10 @@ curl -i -X POST localhost:5000/v1/payments -H 'X-Api-Key: key_chai_corner'
 curl -X PUT localhost:5000/admin/policies/free/payments -H 'Content-Type: application/json' -d '{"limit": 2}'
 curl -X PUT localhost:5000/admin/merchants/chai_corner -H 'Content-Type: application/json' -d '{"tier": "growth"}'
 ```
+
+**Presenting:** the one slide is served at `/slide` (`?theme=light` for a projector)
+and saved as [docs/slide.png](docs/slide.png). Click **Reset demo** on the dashboard
+before presenting.
 
 **Demo on the dashboard:**
 1. Pick Chai Corner, payments, pattern **steady**, then Start: every request is green.
@@ -175,10 +179,12 @@ curl -X PUT localhost:5000/admin/merchants/chai_corner -H 'Content-Type: applica
 | `GET /admin/policies`, `PUT /admin/policies/<tier>/<endpoint>` | Read or change a policy live (`algorithm`, `limit`, `window_ms`, `capacity`) |
 | `GET /admin/merchants`, `PUT /admin/merchants/<id>` | Read merchants, change a tier live |
 | `PUT /admin/shadow` | Shadow mode on or off |
+| `POST /admin/reset` | Before a demo: stop all traffic, restore default policies and tiers, clear counters and events |
 | `GET /api/events?after=<id>` | Decisions recorded after an id (the dashboard polls this) |
 | `GET /api/inspect/<merchant>/<endpoint>` | Live internal state of all three algorithms |
 | `GET`, `POST`, `DELETE /api/traffic[/<id>]` | List, start, stop virtual merchants |
 | `GET /api/benchmark` | Runs the boundary burst now, plus the saved results |
+| `GET /slide` | The one expo slide, built from the benchmark results |
 
 Rate-limited routes need an `X-Api-Key` header (seeded in [data/merchants.json](data/merchants.json)).
 No login or signup: the key is only a name tag.
@@ -196,7 +202,7 @@ limiter/simulate.py     replay timestamps, "most admitted in any window"
 data/                   merchants.json, policies.json
 templates/, static/     dashboard: HTML, CSS, one plain JS file
 bench/                  benchmark.py, live.py, perf.py -> results.json
-tests/                  95 pytest tests
+tests/                  97 pytest tests
 ```
 
 **Design:** abstract base classes only where there are several versions of one idea.
