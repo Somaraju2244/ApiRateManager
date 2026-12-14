@@ -70,6 +70,13 @@ def create_app(data_dir=Path(__file__).parent / "data", clock=now_ms):
     def update_merchant(merchant_id):
         return gateway.set_tier(merchant_id, body().get("tier"))
 
+    @app.post("/admin/reset")
+    def reset_demo():
+        # Before a demo: stop all traffic, then seeded policies and tiers, fresh counters.
+        stopped = traffic.stop()
+        gateway.reset()
+        return {"reset": True, "stopped_runs": stopped}
+
     @app.put("/admin/shadow")
     def set_shadow_mode():
         enabled = body().get("enabled")

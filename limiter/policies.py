@@ -58,26 +58,37 @@ class Installed(NamedTuple):
     shadows: dict[str, RateLimiter]     # only record what they would have decided
 
 
+def _installed(policy: Policy) -> Installed:
+    return Installed(policy, policy.build(), policy.build_shadows())
+
+
 class Gateway:
     def __init__(self, merchants: list[dict], policies: dict, clock=now_ms):
         self.clock = clock
-        self.events = EventLog()
-        self.shadow_mode = True
-        self._by_key = {m["api_key"]: dict(m) for m in merchants}
-        self._by_id = {m["id"]: m for m in self._by_key.values()}
-        if not len(merchants) == len(self._by_key) == len(self._by_id):
+        self._seed = (merchants, policies)  # kept so reset() can return to it
+        self.reset()
+
+    def reset(self):
+        """Back to the seeded merchants and policies: fresh counters, empty event log."""
+        merchants, policies = self._seed
+        by_key = {m["api_key"]: dict(m) for m in merchants}
+        by_id = {m["id"]: m for m in by_key.values()}
+        if not len(merchants) == len(by_key) == len(by_id):
             raise ValueError("merchants must have unique ids and api keys")
-        self._policies = {}  # (tier, endpoint) -> Installed
-        endpoint_algorithm = policies["endpoints"]
+        endpoint_algorithm, tiers = policies["endpoints"], set(policies["tiers"])
+        installed = {}  # (tier, endpoint) -> Installed
         for tier, numbers in policies["tiers"].items():
             if numbers.keys() != endpoint_algorithm.keys():  # fail at startup, not mid-request
                 raise ValueError(f"tier {tier!r} must set limits for exactly {sorted(endpoint_algorithm)}")
             for endpoint, n in numbers.items():
-                self._install(tier, endpoint, Policy(endpoint_algorithm[endpoint], **n))
-        self.tiers = set(policies["tiers"])
-        for m in self._by_id.values():
-            if m["tier"] not in self.tiers:
+                installed[tier, endpoint] = _installed(Policy(endpoint_algorithm[endpoint], **n))
+        for m in by_id.values():
+            if m["tier"] not in tiers:
                 raise ValueError(f"merchant {m['id']!r} has unknown tier {m['tier']!r}")
+        # Built aside and swapped in whole, so a request during a reset never sees a
+        # half-filled table.
+        self._by_key, self._by_id, self._policies, self.tiers = by_key, by_id, installed, tiers
+        self.events, self.shadow_mode = EventLog(), True
 
     @classmethod
     def from_dir(cls, data_dir: Path, clock=now_ms):
@@ -87,7 +98,7 @@ class Gateway:
     def _install(self, tier, endpoint, policy: Policy):
         # One dict assignment, so a request sees either the whole old or the whole new
         # policy, never half of each. No lock needed.
-        self._policies[tier, endpoint] = Installed(policy, policy.build(), policy.build_shadows())
+        self._policies[tier, endpoint] = _installed(policy)
 
     def merchant(self, api_key) -> dict | None:
         return self._by_key.get(api_key)

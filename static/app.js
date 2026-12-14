@@ -125,7 +125,7 @@ async function refreshRuns() {
   $("#runs").replaceChildren(...runs.map((r) => {
     const stop = el("button", { textContent: "Stop" });
     stop.onclick = () => act(async () => { await api("DELETE", `/api/traffic/${r.id}`); await refreshRuns(); });
-    return el("li", {}, `${merchantById(r.merchant).name} · ${r.endpoint} · ${r.pattern} (${r.count} per ${r.interval_ms} ms) · sent ${r.sent}`, stop);
+    return el("li", {}, `${merchantById(r.merchant).name} · ${r.endpoint} · ${r.pattern} (${r.count} per ${r.interval_ms} ms) · sent ${r.sent}, blocked ${r.blocked}`, stop);
   }));
 }
 
@@ -142,6 +142,16 @@ $("#send-one").onclick = () => act(async () => {
 $("#pattern").onchange = applyPatternDefaults;
 $("#endpoint").onchange = applyPatternDefaults;
 $("#merchant").onchange = applyPatternDefaults;
+$("#reset").onclick = () => {
+  if (!confirm("Reset the demo? This stops all traffic and restores the default policies and tiers.")) return;
+  act(async () => {
+    await api("POST", "/admin/reset");
+    [state.events, state.lastId] = [[], 0];
+    renderRecent();
+    await Promise.all([loadConfig(), refreshRuns()]);
+    applyPatternDefaults();
+  });
+};
 $("#shadow").onchange = () => act(() => api("PUT", "/admin/shadow", { enabled: $("#shadow").checked }));
 
 // --- Live view: events, gauges, timeline ---------------------------------------------------------------

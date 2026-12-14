@@ -34,7 +34,7 @@ class TrafficPattern(ABC):
     def __init__(self, count: int, interval_ms: int):
         require_positive_ints(count=count, interval_ms=interval_ms)
         self.count, self.interval_ms = count, interval_ms  # max requests, and the time they refer to
-        self.sent = 0
+        self.sent = self.blocked = 0  # blocked: replies that were 429
         self._stop = Event()
 
     @abstractmethod
@@ -47,6 +47,7 @@ class TrafficPattern(ABC):
         while not self._stop.wait(max(0, self.next_delay_ms(clock(), last)) / 1000):
             last = send()
             self.sent += 1
+            self.blocked += last.status == 429
 
     def stop(self):
         self._stop.set()
@@ -180,4 +181,4 @@ class Traffic:
 
     def runs(self) -> list[dict]:
         with self._lock:
-            return [{**info, "sent": p.sent} for info, p in self._runs.values()]
+            return [{**info, "sent": p.sent, "blocked": p.blocked} for info, p in self._runs.values()]
