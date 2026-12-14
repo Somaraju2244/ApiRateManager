@@ -1,4 +1,5 @@
 docs/BUILD_PROMPT.md
+docs/EXPO.md
 __pycache__/
 .pytest_cache/
 .venv/
