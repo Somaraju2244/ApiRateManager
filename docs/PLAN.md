@@ -365,16 +365,22 @@ into the README.
 +---------------------------------------------------------------------+
 ```
 
-**About "HTML + CSS only":** HTML and CSS alone cannot update a page live. The
-browser has to ask the server "anything new?" and redraw. So the plan has **one
-small JavaScript file** (`static/app.js`, plain JS, no React, no build step)
-that every 300 ms calls `GET /api/events?after=<last id>` and draws new dots.
-Flask serves the page with a normal Jinja template, and all styling is in
-`static/style.css`.
+**About "HTML + CSS only":** HTML and CSS alone cannot update a page live, so
+there is **one small JavaScript file** (`static/app.js`, plain JS, no React, no
+build step). Flask serves the page with a normal Jinja template, and all styling
+is in `static/style.css`.
 
-**Why ask every 300 ms instead of a live stream?** Asking repeatedly
-("polling") is simpler in Flask, works on any free host without special server
-settings, and 300 ms already looks instant to a human.
+**Push, not polling (changed after testing).** The first version asked the
+server "anything new?" every 300 ms and redrew the canvas 60 times a second.
+Measured with the dashboard open and nothing happening: 74 requests and 600
+redraws every 10 seconds, and 140 ms of server CPU, all for nothing new. It now
+works like an interrupt: the page keeps **one open connection**
+(`GET /api/stream`, Server-Sent Events), and the server thread behind it sleeps
+on a condition variable until a decision is recorded or a setting changes, then
+pushes only what changed. The canvas redraws only when there is something new
+(or, while dots are on screen, twice a second so they move along). Idle now: 0
+requests, 0 redraws, 0 ms of server CPU. At most 6 dashboards can be open at
+once, because each holds one server thread.
 
 ---
 
@@ -394,7 +400,7 @@ data/
   policies.json              The table from Part 4.3
 templates/index.html         Dashboard page
 static/style.css             Styling
-static/app.js                Polling + drawing (the only JS)
+static/app.js                Live updates + drawing (the only JS)
 bench/
   benchmark.py               8.1: excess over limit
   live.py                    8.2: same test through the real server

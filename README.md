@@ -144,7 +144,7 @@ around a real window edge, over HTTP, 5 runs. Shadow mode lets all three judge t
 ```bash
 pip install -r requirements.txt
 flask --app app run --with-threads      # dashboard at http://127.0.0.1:5000
-pytest                                  # 97 tests
+pytest                                  # 104 tests
 python -m bench.benchmark               # 1. simulated (instant)
 python -m bench.perf                    # 4. cost (~10 s)
 python -m bench.live                    # 2. through the real server (~1 min)
@@ -180,7 +180,8 @@ before presenting.
 | `GET /admin/merchants`, `PUT /admin/merchants/<id>` | Read merchants, change a tier live |
 | `PUT /admin/shadow` | Shadow mode on or off |
 | `POST /admin/reset` | Before a demo: stop all traffic, restore default policies and tiers, clear counters and events |
-| `GET /api/events?after=<id>` | Decisions recorded after an id (the dashboard polls this) |
+| `GET /api/stream` | Live updates for the dashboard (Server-Sent Events): pushed only when a decision is recorded or a setting changes |
+| `GET /api/events?after=<id>` | Decisions recorded after an id (for scripts and `curl`) |
 | `GET /api/inspect/<merchant>/<endpoint>` | Live internal state of all three algorithms |
 | `GET`, `POST`, `DELETE /api/traffic[/<id>]` | List, start, stop virtual merchants |
 | `GET /api/benchmark` | Runs the boundary burst now, plus the saved results |
@@ -202,7 +203,7 @@ limiter/simulate.py     replay timestamps, "most admitted in any window"
 data/                   merchants.json, policies.json
 templates/, static/     dashboard: HTML, CSS, one plain JS file
 bench/                  benchmark.py, live.py, perf.py -> results.json
-tests/                  97 pytest tests
+tests/                  104 pytest tests
 ```
 
 **Design:** abstract base classes only where there are several versions of one idea.
