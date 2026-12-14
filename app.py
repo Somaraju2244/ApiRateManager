@@ -1,23 +1,40 @@
 """Payment gateway API. Run: flask --app app run"""
 import json
+import logging
 import os
+import re
 from dataclasses import asdict
 from pathlib import Path
+from threading import BoundedSemaphore
 
-from flask import Flask, render_template, request
+from flask import Flask, Response, render_template, request
 
 from limiter.decorator import rate_limited
 from limiter.policies import Gateway, UnknownName, now_ms
 from limiter.simulate import simulate, spread
+from limiter.stream import stream
 from limiter.traffic import ENDPOINT_REQUESTS, PATTERNS, Traffic
 
 RESULTS = Path(__file__).parent / "bench" / "results.json"
+MAX_STREAMS = 6  # open dashboards; each holds one server thread while connected
+
+
+class _QuietAccessLog(logging.Filter):
+    """The dev server logs one line per request, which floods the terminal under demo
+    traffic. Drop the ordinary ones (1xx-4xx); keep startup messages and server errors."""
+
+    def filter(self, record):
+        return not re.search(r'" [1-4]\d\d ', record.getMessage())
+
+
+logging.getLogger("werkzeug").addFilter(_QuietAccessLog())
 
 
 def create_app(data_dir=Path(__file__).parent / "data", clock=now_ms):
     app = Flask(__name__)
     gateway = app.extensions["gateway"] = Gateway.from_dir(data_dir, clock)
-    traffic = Traffic()
+    traffic = Traffic(on_change=lambda: gateway.events.poke())  # wake dashboards, no polling
+    streams = BoundedSemaphore(MAX_STREAMS)
 
     def body() -> dict:
         data = request.get_json(force=True, silent=True)
@@ -82,10 +99,22 @@ def create_app(data_dir=Path(__file__).parent / "data", clock=now_ms):
         enabled = body().get("enabled")
         if not isinstance(enabled, bool):
             raise ValueError("enabled must be true or false")
-        gateway.shadow_mode = enabled
+        gateway.set_shadow_mode(enabled)
         return {"enabled": enabled}
 
     # --- Live view: what the dashboard reads ----------------------------------------------
+    @app.get("/api/stream")
+    def live_stream():
+        # One long-lived connection per dashboard; the server pushes only when something
+        # changes (limiter/stream.py). Capped, so open tabs can't use up every thread.
+        if not streams.acquire(blocking=False):
+            return {"error": f"at most {MAX_STREAMS} dashboards can be open at once"}, 503
+        after = request.headers.get("Last-Event-ID", 0, type=int)  # resume after a reconnect
+        response = Response(stream(gateway, traffic, after), mimetype="text/event-stream",
+                            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+        response.call_on_close(streams.release)  # runs however the connection ends
+        return response
+
     @app.get("/api/events")
     def events():
         found = gateway.events.since(request.args.get("after", 0, type=int))

@@ -66,6 +66,8 @@ class Gateway:
     def __init__(self, merchants: list[dict], policies: dict, clock=now_ms):
         self.clock = clock
         self._seed = (merchants, policies)  # kept so reset() can return to it
+        self.version = 0  # goes up whenever a policy, tier or switch changes
+        self.events = None
         self.reset()
 
     def reset(self):
@@ -88,7 +90,19 @@ class Gateway:
         # Built aside and swapped in whole, so a request during a reset never sees a
         # half-filled table.
         self._by_key, self._by_id, self._policies, self.tiers = by_key, by_id, installed, tiers
-        self.events, self.shadow_mode = EventLog(), True
+        old_log, self.events, self.shadow_mode = self.events, EventLog(), True
+        self.version += 1
+        if old_log:
+            old_log.poke()  # wake anyone waiting on the old log, so they switch to the new one
+
+    def notify(self):
+        """A setting changed: bump the version and wake everyone waiting for changes."""
+        self.version += 1
+        self.events.poke()
+
+    def set_shadow_mode(self, enabled: bool):
+        self.shadow_mode = enabled
+        self.notify()
 
     @classmethod
     def from_dir(cls, data_dir: Path, clock=now_ms):
@@ -147,6 +161,7 @@ class Gateway:
             changes = {**changes, "capacity": None}  # capacity belonged to the old algorithm
         new = replace(old, **changes)
         self._install(tier, endpoint, new)
+        self.notify()
         return new
 
     def set_tier(self, merchant_id, tier) -> dict:
@@ -154,4 +169,5 @@ class Gateway:
         if not isinstance(tier, str) or tier not in self.tiers:
             raise ValueError(f"unknown tier {tier!r}, use one of {sorted(self.tiers)}")
         merchant["tier"] = tier  # their counters on the new tier's limiters start fresh
+        self.notify()
         return merchant

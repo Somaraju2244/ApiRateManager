@@ -41,13 +41,14 @@ class TrafficPattern(ABC):
     def next_delay_ms(self, now: int, last: Reply | None) -> int:
         """Milliseconds to wait before the next request. `last` is the previous reply (None at first)."""
 
-    def run(self, send, clock=now_ms):
+    def run(self, send, clock=now_ms, on_reply=lambda: None):
         last = None
         # Event.wait doubles as an interruptible sleep: stop() wakes it up at once.
         while not self._stop.wait(max(0, self.next_delay_ms(clock(), last)) / 1000):
             last = send()
             self.sent += 1
             self.blocked += last.status == 429
+            on_reply()  # the counts changed: let watchers know, instead of them asking
 
     def stop(self):
         self._stop.set()
@@ -146,10 +147,11 @@ def http_sender(base_url, method, path, api_key):
 class Traffic:
     """Starts, lists and stops virtual merchants."""
 
-    def __init__(self):
+    def __init__(self, on_change=lambda: None):
         self._runs = {}  # run id -> (info, pattern)
         self._ids = itertools.count(1)
         self._lock = Lock()
+        self._on_change = on_change  # called when a run starts, stops, or its counts move
 
     def start(self, base_url, merchant, endpoint, pattern, count=None, interval_ms=None, clock=now_ms) -> dict:
         if not isinstance(endpoint, str) or endpoint not in ENDPOINT_REQUESTS:
@@ -167,7 +169,8 @@ class Traffic:
             info = {"id": next(self._ids), "merchant": merchant["id"], "endpoint": endpoint,
                     "pattern": pattern, "count": p.count, "interval_ms": p.interval_ms}
             self._runs[info["id"]] = (info, p)
-        Thread(target=p.run, args=(send, clock), daemon=True).start()
+        Thread(target=p.run, args=(send, clock, self._on_change), daemon=True).start()
+        self._on_change()
         return info
 
     def stop(self, run_id=None) -> int:
@@ -177,6 +180,7 @@ class Traffic:
             ids = list(self._runs) if run_id is None else [run_id]
             for i in ids:
                 self._runs.pop(i)[1].stop()
+        self._on_change()
         return len(ids)
 
     def runs(self) -> list[dict]:
