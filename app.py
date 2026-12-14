@@ -128,12 +128,37 @@ def create_app(data_dir=Path(__file__).parent / "data", clock=now_ms):
         return {"stopped": traffic.stop(run_id)}
 
     # --- Benchmark: the required boundary burst, run now, plus the saved full results ----
+    def boundary_burst():
+        times = spread(9_500, 10_000, 30) + spread(10_000, 10_500, 30)
+        return {"limit": 5, "window_ms": 10_000, "requests": len(times), "rows": simulate(times, 5, 10_000)}
+
+    def saved_results():
+        return json.loads(RESULTS.read_text()) if RESULTS.exists() else None
+
     @app.get("/api/benchmark")
     def benchmark():
-        times = spread(9_500, 10_000, 30) + spread(10_000, 10_500, 30)
-        saved = json.loads(RESULTS.read_text()) if RESULTS.exists() else None
-        return {"boundary": {"limit": 5, "window_ms": 10_000, "requests": len(times),
-                             "rows": simulate(times, 5, 10_000)}, "saved": saved}
+        return {"boundary": boundary_burst(), "saved": saved_results()}
+
+    @app.get("/slide")
+    def slide():
+        # The one expo slide. Every number comes from the benchmark code or results.json.
+        boundary, saved = boundary_burst(), saved_results()
+        by_name = {r["name"]: r for r in boundary["rows"]}
+        perf, status, live = saved["perf"], saved["simulated"]["status_bursts"], saved["live"]
+        ours = ["Fixed Window", "Sliding Window Counter", "Token Bucket"]
+        memory = [perf["bytes_per_client"][f"{n}, limit 5"] for n in ours]
+        served = {n.split(",")[0]: k * 100 // status["requests"] for n, k in status["served"].items()}
+        fixed_runs = live["excess_per_run"]["fixed_window"]
+        return render_template(
+            "slide.html", boundary=boundary, rows=boundary["rows"],
+            fixed=by_name["Fixed Window"], sliding=by_name["Sliding Window Counter"],
+            token_served=served["Token Bucket"], window_served=served["Fixed Window"],
+            us_per_decision=f"{sum(perf['ns_per_decision'][n] for n in ours) / 3000:.1f}",
+            bytes_low=min(memory), bytes_high=max(memory),
+            log_bytes=f"{perf['bytes_per_client']['Sliding Log (reference), limit 100']:,}",
+            live={"fixed": int(live["median_excess"]["fixed_window"] * 100 / live["limit"]),
+                  "over": sum(1 for e in fixed_runs if e > 0), "runs": live["runs"],
+                  "ours": int(max(live["median_excess"]["sliding_window"], live["median_excess"]["token_bucket"]) * 100 / live["limit"])})
 
     return app
 
