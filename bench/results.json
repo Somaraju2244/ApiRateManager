@@ -107,10 +107,10 @@
     "calls": 1000000,
     "clients": 10000,
     "ns_per_decision": {
-      "Fixed Window": 731,
-      "Sliding Window Counter": 1204,
-      "Token Bucket": 1001,
-      "Sliding Log (reference)": 879
+      "Fixed Window": 846,
+      "Sliding Window Counter": 1175,
+      "Token Bucket": 904,
+      "Sliding Log (reference)": 831
     },
     "bytes_per_client": {
       "Fixed Window, limit 5": 110,
