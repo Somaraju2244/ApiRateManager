@@ -1,4 +1,8 @@
 docs/BUILD_PROMPT.md
+docs/EXPO.md
+docs/expo_speaker_guide.pdf
+docs/live_demo_deep_dive.pdf
+docs/guides_src/
 __pycache__/
 .pytest_cache/
 .venv/

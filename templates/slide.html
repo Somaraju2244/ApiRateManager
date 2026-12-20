@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ApiRateManager · results</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1: #ffffff;
+    --page: #f9f9f9;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --accent: #257de0;      /* the one bar the story is about */
+    --muted: #c2c2c2;       /* the rest */
+    --grid: #e7e7e7;
+    --baseline: #c2c2c2;
+    --border: rgba(11, 11, 11, 0.10);
+  }
+  /* Dark follows the computer's setting; ?theme=light or ?theme=dark forces one. */
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-1: #191919;
+      --page: #0b0b0b;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --accent: #338ced;
+      --muted: #474747;
+      --grid: #303030;
+      --baseline: #474747;
+      --border: rgba(255, 255, 255, 0.10);
+    }
+  }
+  :root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --surface-1: #191919;
+    --page: #0b0b0b;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --accent: #338ced;
+    --muted: #474747;
+    --grid: #303030;
+    --baseline: #474747;
+    --border: rgba(255, 255, 255, 0.10);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { overflow: hidden; background: var(--page); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text-primary); }
+  /* A fixed 16:9 slide, scaled to fit any screen or projector. */
+  /* Centred from its middle, so scaling never pushes it off screen. */
+  .slide { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; padding: 48px 56px;
+           background: var(--surface-1); border: 1px solid var(--border); display: grid; grid-template-rows: auto 1fr auto; gap: 24px; }
+  h1 { margin: 0; font-size: 34px; line-height: 1.2; font-weight: 650; }
+  .sub { margin: 6px 0 0; font-size: 18px; color: var(--text-secondary); }
+  .body { display: grid; grid-template-columns: 1.55fr 1fr; gap: 48px; min-height: 0; }
+  .heroes { display: flex; gap: 40px; margin-bottom: 18px; }
+  .hero b { display: block; font-size: 64px; line-height: 1; font-weight: 700; }
+  .hero b.accent { color: var(--accent); }
+  .hero span { font-size: 16px; color: var(--text-secondary); }
+  .chart-title { font-size: 15px; color: var(--text-secondary); margin: 0 0 6px; }
+  svg text { font-family: inherit; }
+  .side h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); margin: 0 0 10px; font-weight: 600; }
+  .side p, .side li { font-size: 17px; line-height: 1.4; margin: 0; }
+  .side ul { margin: 0 0 18px; padding-left: 0; list-style: none; }
+  .side li { padding: 4px 0; border-bottom: 1px solid var(--grid); }
+  .side li b { font-weight: 650; }
+  .foot { font-size: 15px; color: var(--text-secondary); display: flex; justify-content: space-between; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body class="viz-root">
+<main class="slide" id="slide">
+  <header>
+    <h1>Fixed Window lets 2× the limit through at a window edge. Our payments limiter lets none through.</h1>
+    <p class="sub">ApiRateManager: a payment gateway that limits each merchant by plan and endpoint, live.</p>
+  </header>
+
+  <section class="body">
+    <div>
+      <div class="heroes">
+        <div class="hero"><b class="accent">{{ fixed.excess_pct|int }}%</b><span>over the limit: Fixed Window (naive)</span></div>
+        <div class="hero"><b>{{ sliding.excess_pct|int }}%</b><span>over the limit: Sliding Window and Token Bucket</span></div>
+      </div>
+      <p class="chart-title">Most requests let through in any 10 s: {{ boundary.requests }} requests around one window edge, limit {{ boundary.limit }} per 10 s</p>
+      {% set left, width, row, bar = 210, 440, 46, 24 %}
+      {% set scale = width / (rows|map(attribute='peak')|max) %}
+      <svg width="{{ left + width + 70 }}" height="{{ rows|length * row + 30 }}" role="img"
+           aria-label="Most requests admitted in any 10 seconds, by algorithm; see the table below">
+        {% for r in rows %}
+          {% set y = loop.index0 * row + 8 %}
+          {% set w = r.peak * scale %}
+          <text x="{{ left - 12 }}" y="{{ y + bar / 2 + 6 }}" text-anchor="end" font-size="17" fill="var(--text-primary)">{{ r.name }}</text>
+          <g>
+            <title>{{ r.name }}: {{ r.peak }} in the worst 10 s, {{ r.excess }} over the limit ({{ r.excess_pct|int }}%)</title>
+            <!-- square at the baseline, 4px rounded corners at the data end -->
+            <path d="M{{ left }} {{ y }} h{{ w - 4 }} a4 4 0 0 1 4 4 v{{ bar - 8 }} a4 4 0 0 1 -4 4 h-{{ w - 4 }} z"
+                  fill="{{ 'var(--accent)' if r.excess else 'var(--muted)' }}"/>
+            <rect x="{{ left }}" y="{{ y - 8 }}" width="{{ width + 60 }}" height="{{ row }}" fill="transparent"/>
+          </g>
+          <text x="{{ left + w + 8 }}" y="{{ y + bar / 2 + 6 }}" font-size="17" font-weight="650" fill="var(--text-primary)">{{ r.peak }}</text>
+        {% endfor %}
+        {% set lx = left + boundary.limit * scale %}
+        <line x1="{{ lx }}" x2="{{ lx }}" y1="0" y2="{{ rows|length * row }}" stroke="var(--text-secondary)" stroke-width="2" stroke-dasharray="5 5"/>
+        <text x="{{ lx }}" y="{{ rows|length * row + 20 }}" text-anchor="middle" font-size="15" fill="var(--text-secondary)">limit {{ boundary.limit }}</text>
+        <line x1="{{ left }}" x2="{{ left }}" y1="0" y2="{{ rows|length * row }}" stroke="var(--baseline)"/>
+      </svg>
+      <table class="sr-only">
+        <caption>Most requests admitted in any 10 seconds</caption>
+        <tr><th>Algorithm</th><th>Most in any 10 s</th><th>Excess over limit</th></tr>
+        {% for r in rows %}<tr><td>{{ r.name }}</td><td>{{ r.peak }}</td><td>{{ r.excess }} ({{ r.excess_pct|int }}%)</td></tr>{% endfor %}
+      </table>
+    </div>
+
+    <div class="side">
+      <h2>The endpoint picks the algorithm</h2>
+      <ul>
+        <li><b>Payments</b> → Sliding Window: no edge burst</li>
+        <li><b>Status</b> → Token Bucket: {{ token_served }}% of honest bursts served (windows: {{ window_served }}%)</li>
+        <li><b>Reports</b> → Fixed Window: a daily quota, cheapest</li>
+      </ul>
+      <h2>The tier picks the numbers</h2>
+      <p style="margin-bottom: 18px">free 5 · growth 20 · enterprise 100 payments per 10 s, changeable live</p>
+      <h2>Cost</h2>
+      <ul>
+        <li><b>O(1) time, O(1) space</b> per merchant, all three</li>
+        <li><b>~{{ us_per_decision }} µs</b> per decision · <b>{{ bytes_low }}–{{ bytes_high }} bytes</b> per merchant</li>
+        <li>Exact log: <b>{{ log_bytes }} bytes</b> at limit 100</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>{% if live %}Same result live, through the real server over HTTP: Fixed Window {{ live.fixed }}% over in {{ live.over }} of {{ live.runs }} runs, Sliding Window and Token Bucket {{ live.ours }}%.{% endif %}</span>
+    <span>Python · Flask · live demo at /</span>
+  </footer>
+</main>
+<script>
+  const theme = new URLSearchParams(location.search).get("theme");
+  if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+  // Scale the 1280×720 slide to fit the window, keeping 16:9.
+  const fit = () => {
+    const k = Math.min(innerWidth / 1300, innerHeight / 740);
+    document.getElementById("slide").style.transform = `translate(-50%, -50%) scale(${k})`;
+  };
+  addEventListener("resize", fit);
+  fit();
+</script>
+</body>
+</html>
